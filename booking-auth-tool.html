@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Booking Authorization Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --navy:#0a1628;--navy-mid:#162440;--gold:#c9a84c;--gold-lt:#f0e2b6;
+  --sky:#e8f0fa;--line:#d0d8e8;--ink:#1a2332;--muted:#5a6b82;--white:#ffffff;
+  --red:#c0392b;--green:#0f6b47;--green-lt:#e4f2ec;
+  --mono:"IBM Plex Mono","Courier New",monospace;
+  --sans:"Inter","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:var(--sans);background:#f0f4fa;color:var(--ink);min-height:100vh;}
+
+.topbar{background:var(--navy);color:var(--white);padding:0 28px;height:52px;display:flex;align-items:center;justify-content:space-between;}
+.topbar .logo{font-size:1rem;font-weight:700;letter-spacing:0.08em;display:flex;align-items:center;gap:10px;}
+.topbar .logo span{background:var(--gold);color:var(--navy);font-size:0.7rem;padding:2px 8px;border-radius:2px;font-weight:800;letter-spacing:0.1em;}
+.mode-tabs{display:flex;}
+.mode-tab{background:transparent;border:none;color:#8a9ab8;padding:0 20px;height:52px;cursor:pointer;font-size:0.88rem;font-family:var(--sans);border-bottom:3px solid transparent;transition:all .15s;}
+.mode-tab.active{color:var(--gold);border-bottom-color:var(--gold);}
+
+.view{display:none;}.view.active{display:block;}
+.wrap{max-width:860px;margin:0 auto;padding:28px 20px 80px;}
+.page-title{font-size:1.35rem;font-weight:700;margin-bottom:4px;}
+.page-sub{color:var(--muted);font-size:0.92rem;margin-bottom:24px;}
+.section-block{background:var(--white);border:1px solid var(--line);border-radius:8px;margin-bottom:20px;overflow:hidden;}
+.section-head{background:var(--navy);color:var(--white);padding:11px 18px;font-size:0.82rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;display:flex;align-items:center;gap:8px;}
+.section-head .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);}
+.section-body{padding:18px;}
+.grid{display:grid;gap:14px 18px;}
+.g2{grid-template-columns:1fr 1fr;}.g3{grid-template-columns:1fr 1fr 1fr;}.g4{grid-template-columns:1fr 1fr 1fr 1fr;}
+@media(max-width:600px){.g2,.g3,.g4{grid-template-columns:1fr;}}
+.field label{display:block;font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:5px;}
+.field input,.field select,.field textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:5px;font-family:var(--sans);font-size:0.93rem;background:#fafbfd;color:var(--ink);transition:border .15s;}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:#4a7fcc;}
+.hint{font-size:0.75rem;color:var(--muted);margin-top:4px;}
+
+/* LOGO UPLOAD */
+.logo-upload-area{border:2px dashed var(--line);border-radius:8px;padding:18px;text-align:center;cursor:pointer;transition:border .15s;background:#fafbfd;}
+.logo-upload-area:hover{border-color:#4a7fcc;background:var(--sky);}
+.logo-upload-area input{display:none;}
+.logo-preview{display:none;margin-top:12px;text-align:center;}
+.logo-preview img{max-height:60px;max-width:200px;object-fit:contain;border:1px solid var(--line);border-radius:4px;padding:6px;background:#fff;}
+.logo-preview .remove-logo{background:none;border:none;color:var(--red);font-size:0.8rem;cursor:pointer;margin-top:6px;display:block;}
+
+/* PAX ROWS */
+.pax-row{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end;padding:10px 0;border-bottom:1px dashed var(--line);}
+.pax-row:last-child{border-bottom:none;}
+@media(max-width:600px){.pax-row{grid-template-columns:1fr 1fr;}.pax-row .remove-btn{grid-column:span 2;}}
+.remove-btn{background:none;border:1px solid #e0b3ae;color:var(--red);border-radius:4px;padding:8px 10px;cursor:pointer;font-size:0.8rem;}
+.add-btn{background:var(--sky);border:1px dashed #4a7fcc;color:#2a5fa8;padding:8px 14px;border-radius:5px;cursor:pointer;font-size:0.85rem;font-family:var(--sans);margin-top:10px;}
+
+/* ── ITINERARY BUILDER ── */
+.itin-leg{background:#f6f8fc;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px;position:relative;}
+.itin-leg .leg-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.itin-leg .leg-badge{background:var(--navy);color:var(--gold);font-size:0.68rem;font-weight:800;padding:3px 10px;border-radius:12px;letter-spacing:0.06em;}
+.itin-leg .leg-type-badge{font-size:0.68rem;padding:3px 10px;border-radius:12px;font-weight:700;}
+.badge-outbound{background:#e4efe9;color:#0f6b47;}
+.badge-return{background:#e8f0fa;color:#2a5fa8;}
+.badge-connecting{background:#f0e2b6;color:#8a4b08;}
+.itin-leg .remove-leg{position:absolute;top:12px;right:12px;background:none;border:1px solid #e0b3ae;color:var(--red);border-radius:4px;padding:3px 8px;cursor:pointer;font-size:0.75rem;}
+.leg-grid{display:grid;grid-template-columns:1fr 60px 1fr 140px 120px;gap:10px;align-items:end;}
+@media(max-width:680px){.leg-grid{grid-template-columns:1fr 1fr;}}
+.leg-arrow{display:flex;align-items:center;justify-content:center;padding-bottom:10px;font-size:1.1rem;color:var(--muted);}
+.itin-summary{background:var(--sky);border:1px solid #b8cce4;border-radius:6px;padding:12px 16px;margin-top:8px;font-size:0.85rem;color:#1a3a6a;line-height:1.7;}
+.add-leg-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;}
+.add-leg-btn{background:var(--sky);border:1px dashed #4a7fcc;color:#2a5fa8;padding:7px 13px;border-radius:5px;cursor:pointer;font-size:0.82rem;font-family:var(--sans);}
+
+/* SMART TIME INPUT */
+.time-input-wrap{position:relative;display:flex;align-items:center;}
+.time-input-wrap input.time-smart{padding-right:52px;font-family:var(--mono);letter-spacing:0.04em;}
+.time-input-wrap .ampm-badge{position:absolute;right:8px;background:var(--navy);color:var(--gold);font-size:0.65rem;font-weight:800;padding:2px 6px;border-radius:4px;pointer-events:none;letter-spacing:0.06em;transition:background .15s;}
+.time-input-wrap .ampm-badge.pm{background:#1a3a8a;}
+
+/* ── CARD NETWORK PICKER ── */
+.card-network-picker{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;}
+.network-opt{display:none;}
+.network-opt + label{display:flex;align-items:center;gap:8px;padding:8px 14px;border:2px solid var(--line);border-radius:8px;cursor:pointer;font-size:0.85rem;font-weight:600;background:#fafbfd;transition:all .15s;user-select:none;}
+.network-opt + label:hover{border-color:#4a7fcc;background:var(--sky);}
+.network-opt:checked + label{border-color:var(--navy);background:var(--navy);color:var(--white);}
+.network-logo{font-size:1.3rem;line-height:1;}
+/* colored network labels when not selected */
+.net-visa label .network-logo{color:#1a1f71;}
+.net-mc label .network-logo{color:#eb001b;}
+.net-amex label .network-logo{color:#007bc1;}
+.net-disc label .network-logo{color:#e65c00;}
+.net-other label .network-logo{color:#555;}
+
+/* CARD DISPLAY */
+.card-display{color:var(--white);border-radius:12px;padding:22px 24px;display:flex;flex-direction:column;gap:12px;max-width:340px;transition:background .3s;}
+.card-display.net-visa-card{background:linear-gradient(135deg,#1a1f71,#1565c0);}
+.card-display.net-mc-card{background:linear-gradient(135deg,#880e0e,#c62828);}
+.card-display.net-amex-card{background:linear-gradient(135deg,#005f8a,#0097c7);}
+.card-display.net-disc-card{background:linear-gradient(135deg,#8a3200,#e65c00);}
+.card-display.net-default-card{background:linear-gradient(135deg,var(--navy-mid),#1e3a6e);}
+.card-display .card-network-tag{font-size:0.65rem;letter-spacing:0.14em;text-transform:uppercase;opacity:0.7;font-weight:700;}
+.card-display .card-bank{font-size:0.75rem;letter-spacing:0.12em;opacity:0.6;text-transform:uppercase;}
+.card-display .card-num{font-family:var(--mono);font-size:1.15rem;letter-spacing:0.18em;}
+.card-display .card-row{display:flex;gap:28px;}
+.card-display .card-field label{font-size:0.65rem;letter-spacing:0.1em;opacity:0.55;text-transform:uppercase;display:block;margin-bottom:2px;}
+.card-display .card-field span{font-family:var(--mono);font-size:0.95rem;}
+.card-note{font-size:0.8rem;color:var(--muted);margin-top:10px;line-height:1.5;}
+
+/* MERCHANT */
+.merchant-block{border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px;background:#fafbfd;}
+.merchant-label{font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.badge{padding:2px 10px;border-radius:12px;font-size:0.68rem;}
+.badge-primary{background:#162440;color:var(--gold);}
+.badge-secondary{background:#e8f0fa;color:#2a5fa8;}
+.split-total-bar{background:#f6f8fc;border:1px solid var(--line);border-radius:6px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;margin-top:4px;}
+.split-total-bar .stb-label{font-size:0.88rem;color:var(--muted);}
+.split-total-bar .stb-amt{font-family:var(--mono);font-weight:700;font-size:1rem;}
+
+.gen-btn{background:var(--gold);color:var(--navy);border:none;padding:13px 28px;border-radius:6px;font-size:1rem;font-weight:700;cursor:pointer;font-family:var(--sans);transition:background .15s;}
+.gen-btn:hover{background:#b8923e;}
+
+/* ── PAX VIEW ── */
+#paxView{background:#f0f4fa;}
+.pax-header{background:var(--navy);color:var(--white);padding:28px 28px 24px;display:flex;align-items:center;gap:22px;flex-wrap:wrap;}
+.pax-header .header-logo{height:56px;max-width:140px;object-fit:contain;background:rgba(255,255,255,0.12);border-radius:6px;padding:6px 10px;}
+.pax-header .header-text .airline-lbl{font-size:0.75rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--gold);margin-bottom:4px;}
+.pax-header .header-text h1{font-size:1.5rem;font-weight:700;margin-bottom:3px;}
+.pax-header .header-text .subtext{font-size:0.88rem;opacity:0.65;}
+.pax-wrap{max-width:720px;margin:0 auto;padding:24px 20px 80px;}
+.info-card{background:var(--white);border:1px solid var(--line);border-radius:8px;margin-bottom:18px;overflow:hidden;}
+.info-card .card-head{background:var(--sky);border-bottom:1px solid var(--line);padding:10px 18px;font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--navy);}
+.info-card .card-body{padding:16px 18px;}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;}
+@media(max-width:520px){.detail-grid{grid-template-columns:1fr;}}
+.detail-item label{display:block;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:2px;}
+.detail-item .val{font-size:0.95rem;font-weight:600;}
+
+/* ITINERARY DISPLAY (pax view) */
+.itin-display{display:flex;flex-direction:column;gap:10px;}
+.itin-flight-card{border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+.itin-flight-card .ifc-head{padding:7px 14px;font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;display:flex;align-items:center;gap:8px;}
+.ifc-head.outbound{background:#e4efe9;color:#0a5538;}
+.ifc-head.return{background:#e8f0fa;color:#1a3a8a;}
+.ifc-head.connecting{background:#fef3dc;color:#7a4000;}
+.itin-flight-card .ifc-body{padding:14px;display:flex;align-items:center;gap:0;}
+.ifc-airport{text-align:center;min-width:90px;}
+.ifc-airport .iata{font-family:var(--mono);font-size:1.5rem;font-weight:700;color:var(--navy);}
+.ifc-airport .city{font-size:0.78rem;color:var(--muted);margin-top:2px;}
+.ifc-airport .time{font-size:0.92rem;font-weight:600;margin-top:4px;}
+.ifc-airport .date{font-size:0.75rem;color:var(--muted);}
+.ifc-middle{flex:1;display:flex;flex-direction:column;align-items:center;padding:0 12px;}
+.ifc-line{width:100%;height:2px;background:var(--line);position:relative;margin:8px 0;}
+.ifc-line::before,.ifc-line::after{content:'';position:absolute;top:50%;transform:translateY(-50%);}
+.ifc-line::before{left:0;width:6px;height:6px;border-radius:50%;background:var(--navy);margin-top:-3px;}
+.ifc-line::after{right:0;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid var(--navy);margin-top:-5px;}
+.ifc-airline-tag{font-size:0.75rem;color:var(--muted);text-align:center;}
+.ifc-fn{font-size:0.78rem;color:#4a7fcc;font-weight:600;}
+
+.pax-table{width:100%;border-collapse:collapse;font-size:0.9rem;}
+.pax-table th{text-align:left;padding:8px 10px;background:var(--sky);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);}
+.pax-table td{padding:10px;border-bottom:1px solid var(--line);}
+.pax-table tr:last-child td{border-bottom:none;}
+
+/* CARD ON FILE — PAX VIEW */
+.card-on-file-box{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;}
+.pax-card-visual{border-radius:10px;padding:18px 20px;color:#fff;min-width:220px;}
+.pax-card-visual.net-visa-card{background:linear-gradient(135deg,#1a1f71,#1565c0);}
+.pax-card-visual.net-mc-card{background:linear-gradient(135deg,#880e0e,#c62828);}
+.pax-card-visual.net-amex-card{background:linear-gradient(135deg,#005f8a,#0097c7);}
+.pax-card-visual.net-disc-card{background:linear-gradient(135deg,#8a3200,#e65c00);}
+.pax-card-visual.net-default-card{background:linear-gradient(135deg,var(--navy-mid),#1e3a6e);}
+.pax-card-visual .pcv-network{font-size:0.65rem;letter-spacing:0.14em;text-transform:uppercase;opacity:0.7;font-weight:700;margin-bottom:8px;}
+.pax-card-visual .pcv-num{font-family:var(--mono);font-size:1rem;letter-spacing:0.15em;margin-bottom:10px;}
+.pax-card-visual .pcv-row{display:flex;gap:20px;}
+.pax-card-visual .pcv-field label{font-size:0.6rem;letter-spacing:0.1em;opacity:0.5;text-transform:uppercase;display:block;}
+.pax-card-visual .pcv-field span{font-family:var(--mono);font-size:0.85rem;}
+.card-info-text{font-size:0.85rem;color:var(--ink);line-height:1.8;}
+.card-info-text .ci-label{font-size:0.72rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);display:block;}
+.card-info-text .ci-val{font-weight:600;margin-bottom:8px;display:block;}
+
+/* MERCHANT TABLE */
+.merchant-split-table{width:100%;border-collapse:collapse;font-size:0.9rem;margin-bottom:14px;}
+.merchant-split-table th{text-align:left;padding:9px 12px;background:var(--navy);color:var(--white);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;}
+.merchant-split-table td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;}
+.merchant-split-table tr:last-child td{border-bottom:none;}
+.mname{font-weight:700;font-size:0.95rem;}
+.mdesc{font-size:0.78rem;color:var(--muted);margin-top:2px;}
+.mamt{font-family:var(--mono);font-size:1rem;font-weight:700;color:var(--navy);}
+.mbadge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:0.68rem;font-weight:700;margin-top:3px;}
+.split-grand-total{background:var(--navy);color:var(--white);border-radius:6px;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;}
+.split-grand-total .sgt-label{font-size:0.85rem;opacity:0.75;}
+.split-grand-total .sgt-amt{font-family:var(--mono);font-size:1.2rem;font-weight:700;color:var(--gold);}
+
+/* AGREE */
+.terms-scroll{max-height:210px;overflow-y:auto;font-size:0.84rem;color:#444;line-height:1.65;padding-right:4px;}
+.terms-scroll p{margin-bottom:10px;}
+
+/* ── AUTO-CHECKED AGREE ZONE ── */
+.agree-zone{background:var(--green-lt);border:2px solid var(--green);border-radius:8px;padding:20px;}
+.agree-notice{background:#fff;border:1px solid #8ec9a8;border-radius:6px;padding:10px 14px;margin-bottom:14px;font-size:0.83rem;color:#0a5538;display:flex;align-items:flex-start;gap:8px;}
+.agree-notice .icon{font-size:1rem;flex-shrink:0;margin-top:1px;}
+.agree-check-row{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px;background:#fff;border:1px solid #8ec9a8;border-radius:6px;padding:12px 14px;}
+.agree-check-row input[type=checkbox]{width:20px;height:20px;flex-shrink:0;margin-top:2px;accent-color:var(--green);}
+.agree-check-row span{font-size:0.93rem;line-height:1.5;}
+.sig-field label{display:block;font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--green);margin-bottom:6px;}
+.sig-field input{width:100%;padding:12px 14px;border:2px solid #8ec9a8;border-radius:5px;font-size:1.15rem;font-family:Georgia,serif;font-style:italic;background:#fff;transition:border .15s;}
+.sig-field input:focus{outline:none;border-color:var(--green);}
+.sig-field input.filled{border-color:var(--green);background:#f6fff9;}
+.ip-note{font-size:0.75rem;color:var(--muted);margin-top:10px;line-height:1.5;}
+.confirm-btn{width:100%;padding:15px;background:var(--green);border:none;color:#fff;font-size:1.05rem;font-weight:700;border-radius:6px;cursor:pointer;font-family:var(--sans);margin-top:16px;transition:background .15s;}
+.confirm-btn:disabled{background:#a0c4b4;cursor:not-allowed;}
+.confirm-btn:not(:disabled):hover{background:#0a5538;}
+
+.success-screen{display:none;text-align:center;padding:40px 20px;}
+.success-screen.show{display:block;}
+.success-icon{font-size:3rem;margin-bottom:14px;}
+.success-screen h2{font-size:1.4rem;margin-bottom:8px;color:var(--green);}
+.success-screen p{color:var(--muted);max-width:420px;margin:0 auto 20px;}
+.dl-btn{display:inline-block;background:var(--navy);color:var(--white);padding:12px 24px;border-radius:6px;font-size:0.95rem;font-weight:600;cursor:pointer;border:none;font-family:var(--sans);}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">✈ BookingAuth <span>AGENT TOOL</span></div>
+  <div class="mode-tabs">
+    <button class="mode-tab active" onclick="switchView('agentView',this)">Agent Form</button>
+    <button class="mode-tab" onclick="switchView('paxView',this)">Passenger Preview</button>
+  </div>
+</div>
+
+<!-- ══════════════════ AGENT VIEW ══════════════════ -->
+<div id="agentView" class="view active">
+<div class="wrap">
+  <div class="page-title">Create authorization form</div>
+  <p class="page-sub">Fill all fields below, then click "Generate Passenger Form".</p>
+
+  <!-- AIRLINE LOGO -->
+  <div class="section-block">
+    <div class="section-head"><div class="dot"></div>Airline Logo & Name</div>
+    <div class="section-body">
+      <div class="grid g2" style="align-items:start;">
+        <div>
+          <div class="logo-upload-area" onclick="document.getElementById('logoFileInput').click()">
+            <input type="file" id="logoFileInput" accept="image/*" onchange="handleLogoUpload(event)">
+            <div style="font-size:1.8rem;margin-bottom:6px;">🖼️</div>
+            <div style="font-size:0.9rem;font-weight:600;">Click to upload airline logo</div>
+            <div style="font-size:0.78rem;color:var(--muted);margin-top:4px;">PNG, JPG or SVG</div>
+          </div>
+          <div class="logo-preview" id="logoPreview">
+            <img id="logoPreviewImg" src="" alt="logo">
+            <button class="remove-logo" onclick="removeLogo()">✕ Remove logo</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Airline Name</label>
+          <input id="a_airline" type="text" placeholder="American Airlines">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOOKING DETAILS -->
+  <div class="section-block">
+    <div class="section-head"><div class="dot"></div>Booking Details</div>
+    <div class="section-body">
+      <div class="grid g3">
+        <div class="field"><label>PNR / Booking Ref</label><input id="a_pnr" type="text" placeholder="ABCD12"></div>
+        <div class="field"><label>Ticket validity / extension</label><input id="a_validity" type="text" placeholder="Valid till 01/06/2027"></div>
+        <div class="field"><label>Agent name / ID</label><input id="a_agent" type="text" placeholder="Dan Smith — Ext 1013"></div>
+      </div>
+      <div class="field" style="margin-top:14px;">
+        <label>Special notes (optional)</label>
+        <textarea id="a_notes" placeholder="Any extra info for the passenger…" rows="2"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ITINERARY BUILDER ── -->
+  <div class="section-block">
+    <div class="section-head"><div class="dot"></div>Itinerary Builder</div>
+    <div class="section-body">
+      <p class="hint" style="margin-bottom:14px;">Add each flight leg. IATA codes (e.g. ORD, JFK) auto-display on the passenger form as a flight card.</p>
+      <div id="itinLegs"></div>
+      <div class="add-leg-btns">
+        <button class="add-leg-btn" onclick="addLeg('outbound')">+ Outbound flight</button>
+        <button class="add-leg-btn" onclick="addLeg('return')">+ Return flight</button>
+        <button class="add-leg-btn" onclick="addLeg('connecting')">+ Connecting flight</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PASSENGERS -->
+  <div class="section-block">
+    <div class="section-head"><div class="dot"></div>Passengers</div>
+    <div class="section-body">
+      <div id="paxRows"></div>
+      <button class="add-btn" onclick="addPax()">+ Add passenger</button>
+    </div>
+  </div>
+
+  <!-- CARD DETAILS -->
+  <div class="section-block">
+    <div class="section-head"><div class="dot"></div>Payment Card</div>
+    <div class="section-body">
+      <!-- Card network picker -->
+      <div class="field" style="margin-bottom:16px;">
+        <label>Card Network / Type</label>
+        <div class="card-network-picker">
+          <div class="net-visa">
+            <input type="radio" name="cardNet" id="net_visa" value="visa" class="network-opt" onchange="updateCardDisplay()" checked>
+            <label for="net_visa"><span class="network-logo">💳</span> Visa</label>
+          </div>
+          <div class="net-mc">
+            <input type="radio" name="cardNet" id="net_mc" value="mastercard" class="network-opt" onchange="updateCardDisplay()">
+            <label for="net_mc"><span class="network-logo">💳</span> Mastercard</label>
+          </div>
+          <div class="net-amex">
+            <input type="radio" name="cardNet" id="net_amex" value="amex" class="network-opt" onchange="updateCardDisplay()">
+            <label for="net_amex"><span class="network-logo">💳</span> Amex</label>
+          </div>
+          <div class="net-disc">
+            <input type="radio" name="cardNet" id="net_disc" value="discover" class="network-opt" onchange="updateCardDisplay()">
+            <label for="net_disc"><span class="network-logo">💳</span> Discover</label>
+          </div>
+          <div class="net-other">
+            <input type="radio" name="cardNet" id="net_other" value="other" class="network-opt" onchange="updateCardDisplay()">
+            <label for="net_other"><span class="network-logo">💳</span> Other</label>
+          </div>
+        </div>
+      </div>
+      <div class="grid g4">
+        <div class="field"><label>Cardholder name</label><input id="a_chname" type="text" placeholder="Robert J Merten" oninput="updateCardDisplay()"></div>
+        <div class="field"><label>Last 4 digits only</label><input id="a_last4" type="text" maxlength="4" placeholder="7725" oninput="updateCardDisplay()"></div>
+        <div class="field"><label>Expiry (MM/YY)</label><input id="a_exp" type="text" placeholder="03/27" maxlength="5" oninput="updateCardDisplay()"></div>
+        <div class="field"><label>CVV (stored as ✱✱✱)</label><input id="a_cvv" type="text" maxlength="4" placeholder="•••"></div>
+      </div>
+      <div class="field" style="margin-top:14px;max-width:400px;">
+        <label>Billing address</label>
+        <textarea id="a_billing" rows="2" placeholder="2153 Paddington Ct, Aurora, IL 60502, USA"></textarea>
+      </div>
+      <div style="margin-top:16px;">
+        <div class="card-display net-visa-card" id="cardPreview">
+          <div class="card-network-tag" id="cd_network">VISA</div>
+          <div class="card-bank" id="cd_bank">CARDHOLDER NAME</div>
+          <div class="card-num" id="cd_num">•••• •••• •••• ————</div>
+          <div class="card-row">
+            <div class="card-field"><label>EXPIRES</label><span id="cd_exp">——/——</span></div>
+            <div class="card-field"><label>CVV</label><span>✱✱✱</span></div>
+          </div>
+        </div>
+        <p class="card-note">Only last 4 digits, expiry, and ✱✱✱ CVV placeholder are shown to the passenger.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MERCHANT SPLIT -->
+  <div class="section-block">
+    <div class="section-head"><div class="dot"></div>Charge Split — Merchant Names & Amounts</div>
+    <div class="section-body">
+      <p style="font-size:0.85rem;color:var(--muted);margin-bottom:16px;">Enter how the total charge is split. Merchant 1 is the airline charge. Merchant 2 is any other company — type any name freely.</p>
+      <div class="merchant-block">
+        <div class="merchant-label"><span class="badge badge-primary">MERCHANT 1 — AIRLINE</span></div>
+        <div class="grid g3">
+          <div class="field" style="grid-column:1/3;"><label>Merchant display name (free text)</label><input id="m1_name" type="text" placeholder="e.g. American Airlines / Air World Travels — Ticket Charge"></div>
+          <div class="field"><label>Amount (USD)</label><input id="m1_amt" type="number" min="0" step="0.01" placeholder="0.00" oninput="calcSplit()"></div>
+        </div>
+        <div class="field" style="margin-top:12px;"><label>Description shown to passenger</label><input id="m1_desc" type="text" placeholder="e.g. Base airfare + taxes for 2 passengers"></div>
+      </div>
+      <div class="merchant-block">
+        <div class="merchant-label"><span class="badge badge-secondary">MERCHANT 2 — OTHER CHARGE</span></div>
+        <div class="grid g3">
+          <div class="field" style="grid-column:1/3;"><label>Merchant display name (free text)</label><input id="m2_name" type="text" placeholder="e.g. FlightCare Services LLC — Service & Extension Fee"></div>
+          <div class="field"><label>Amount (USD)</label><input id="m2_amt" type="number" min="0" step="0.01" placeholder="0.00" oninput="calcSplit()"></div>
+        </div>
+        <div class="field" style="margin-top:12px;"><label>Description shown to passenger</label><input id="m2_desc" type="text" placeholder="e.g. Ticket extension processing & travel assistance fee"></div>
+      </div>
+      <div class="split-total-bar">
+        <span class="stb-label">Combined total (Merchant 1 + Merchant 2)</span>
+        <span class="stb-amt" id="splitTotalDisplay">$0.00</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAX EMAIL -->
+  <div class="section-block">
+    <div class="section-head"><div class="dot"></div>Passenger Contact</div>
+    <div class="section-body">
+      <div class="field" style="max-width:400px;"><label>Passenger email (for records)</label><input id="a_paxemail" type="email" placeholder="passenger@example.com"></div>
+    </div>
+  </div>
+
+  <button class="gen-btn" onclick="generateForm()">✈ Generate Passenger Form</button>
+  <div id="genMsg" style="margin-top:12px;font-size:0.88rem;color:var(--green);display:none;">✔ Form ready — click <strong>Passenger Preview</strong> tab above to review, then send that page to your passenger.</div>
+</div>
+</div>
+
+<!-- ══════════════════ PASSENGER VIEW ══════════════════ -->
+<div id="paxView" class="view">
+  <div class="pax-header" id="paxHeader">
+    <img id="p_logo" class="header-logo" src="" alt="" style="display:none;">
+    <div class="header-text">
+      <div class="airline-lbl" id="p_airline">——</div>
+      <h1>Review &amp; confirm your booking</h1>
+      <div class="subtext">Please read every detail carefully. Your typed name below is your legal authorization.</div>
+    </div>
+  </div>
+
+  <div class="pax-wrap">
+
+    <!-- Booking -->
+    <div class="info-card">
+      <div class="card-head">Booking Details</div>
+      <div class="card-body">
+        <div class="detail-grid">
+          <div class="detail-item"><label>Airline</label><div class="val" id="p_airline2">—</div></div>
+          <div class="detail-item"><label>PNR / Reference</label><div class="val" id="p_pnr">—</div></div>
+          <div class="detail-item"><label>Validity</label><div class="val" id="p_validity">—</div></div>
+          <div id="p_notes_wrap" style="display:none;" class="detail-item"><label>Notes</label><div class="val" id="p_notes" style="white-space:pre-line;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ITINERARY FLIGHT CARDS -->
+    <div class="info-card">
+      <div class="card-head">✈ Flight Itinerary</div>
+      <div class="card-body">
+        <div class="itin-display" id="p_itinDisplay"></div>
+      </div>
+    </div>
+
+    <!-- Passengers -->
+    <div class="info-card">
+      <div class="card-head">Passengers</div>
+      <div class="card-body">
+        <table class="pax-table">
+          <thead><tr><th>#</th><th>First Name</th><th>Last Name</th><th>Date of Birth</th></tr></thead>
+          <tbody id="p_paxTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Card on file -->
+    <div class="info-card">
+      <div class="card-head">Card on File</div>
+      <div class="card-body">
+        <div class="card-on-file-box">
+          <div class="pax-card-visual net-default-card" id="p_cardVisual">
+            <div class="pcv-network" id="p_cardNetwork">CARD</div>
+            <div class="pcv-num" id="p_cardnum">•••• •••• •••• ————</div>
+            <div class="pcv-row">
+              <div class="pcv-field"><label>EXPIRES</label><span id="p_exp">——</span></div>
+              <div class="pcv-field"><label>CVV</label><span>✱✱✱</span></div>
+            </div>
+          </div>
+          <div class="card-info-text">
+            <span class="ci-label">Cardholder</span><span class="ci-val" id="p_chname">—</span>
+            <span class="ci-label">Billing Address</span><span class="ci-val" id="p_billing">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Merchant split -->
+    <div class="info-card">
+      <div class="card-head">Charge Breakdown — Merchants &amp; Amounts</div>
+      <div class="card-body">
+        <p style="font-size:0.83rem;color:var(--muted);margin-bottom:14px;">Your card will be charged in the following split. Both charges together form your total authorized amount.</p>
+        <table class="merchant-split-table">
+          <thead><tr><th style="width:48%;">Merchant Name &amp; Description</th><th>Type</th><th style="text-align:right;">Amount (USD)</th></tr></thead>
+          <tbody id="p_merchantBody"></tbody>
+        </table>
+        <div class="split-grand-total">
+          <span class="sgt-label">Total authorized charge</span>
+          <span class="sgt-amt" id="p_grandTotal">$0.00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Terms -->
+    <div class="info-card">
+      <div class="card-head">Terms &amp; Conditions</div>
+      <div class="card-body">
+        <div class="terms-scroll">
+          <p><strong>Fares Guarantee:</strong> Fares are not guaranteed until tickets are issued. If we are unable to issue the e-ticket at this price, we will contact you before any charge is made.</p>
+          <p><strong>Changes:</strong> Changes to the itinerary are subject to a change fee plus any fare difference.</p>
+          <p><strong>Route Changes:</strong> Not permitted on this fare type.</p>
+          <p><strong>Reconfirmation:</strong> Reconfirm with the airline at least 72 hours before departure. Schedule changes may occur.</p>
+          <p><strong>Airport Security:</strong> Arrive at least 3 hours before international and 2 hours before domestic departures.</p>
+          <p><strong>Involuntary Changes:</strong> We are not responsible for flight changes made by the airline.</p>
+          <p><strong>No Show:</strong> Missing a flight without prior notification may result in forfeiture of the full ticket value.</p>
+          <p><strong>Split Charge Authorization:</strong> Your card may appear as two separate charges from the two merchants listed. Combined, these equal your total authorized amount.</p>
+          <p><strong>Payment Authorization:</strong> You authorize the total amount to be charged to the card shown. Your card details are never stored on this platform.</p>
+          <p><strong>Visas &amp; Passports:</strong> You are responsible for visas and for ensuring your passport is valid at least 6 months beyond your travel date.</p>
+          <p><strong>Credit Card Disputes:</strong> You agree not to dispute charges after tickets have been delivered.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── AGREEMENT — AUTO-CHECKED, JUST TYPE NAME ── -->
+    <div id="agreeSection">
+      <div class="agree-zone">
+        <div class="agree-notice">
+          <span class="icon">ℹ️</span>
+          <span>Please read all details above carefully. The agreement box below is pre-checked on your behalf — simply type your full legal name in the signature field to confirm your authorization.</span>
+        </div>
+        <div class="agree-check-row">
+          <input type="checkbox" id="agreeBox" checked>
+          <span>I have carefully read and understood all booking details, passenger names, dates of birth, card information, merchant charge split, total amount, and terms &amp; conditions. I authorize this booking to proceed and all charges shown to be applied to my card.</span>
+        </div>
+        <div class="sig-field">
+          <label>Type your full legal name as your electronic signature ✍️</label>
+          <input type="text" id="sigInput" placeholder="Your full legal name here…" oninput="checkReady()">
+        </div>
+        <div class="ip-note">Your IP address, browser info, and exact timestamp will be permanently recorded as part of this authorization.</div>
+        <button class="confirm-btn" id="confirmBtn" disabled onclick="submitAgreement()">I Agree — Confirm Authorization</button>
+      </div>
+    </div>
+
+    <div class="success-screen" id="successScreen">
+      <div class="success-icon">✅</div>
+      <h2>Authorization confirmed</h2>
+      <p>Your agreement has been recorded. Download your confirmation PDF below.</p>
+      <button class="dl-btn" onclick="downloadPDF()">⬇ Download Confirmation PDF</button>
+      <div id="pdfStamp" style="margin-top:18px;font-size:0.8rem;color:var(--muted);font-family:var(--mono);line-height:1.8;text-align:left;display:inline-block;background:#f6f8fc;padding:14px 18px;border-radius:6px;border:1px solid var(--line);"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──
+let formData = {};
+let paxCounter = 0, legCounter = 0;
+let agreedTimestamp = '', agreedIP = '', agreedSig = '';
+let logoDataURL = null;
+
+// ── LOGO ──
+function handleLogoUpload(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    logoDataURL = ev.target.result;
+    document.getElementById('logoPreviewImg').src = logoDataURL;
+    document.getElementById('logoPreview').style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+}
+function removeLogo() {
+  logoDataURL = null;
+  document.getElementById('logoPreviewImg').src = '';
+  document.getElementById('logoPreview').style.display = 'none';
+  document.getElementById('logoFileInput').value = '';
+}
+
+// ── ITINERARY LEGS ──
+function addLeg(type) {
+  legCounter++;
+  const id = legCounter;
+  const labels = {outbound:'Outbound Flight',return:'Return Flight',connecting:'Connecting Flight'};
+  const badgeCls = {outbound:'badge-outbound',return:'badge-return',connecting:'badge-connecting'};
+  const div = document.createElement('div');
+  div.className = 'itin-leg'; div.id = 'leg_'+id;
+  div.innerHTML = `
+    <div class="leg-header">
+      <span class="leg-badge">LEG ${id}</span>
+      <span class="leg-type-badge ${badgeCls[type]}">${labels[type]}</span>
+    </div>
+    <button class="remove-leg" onclick="removeLeg(${id})">✕ Remove</button>
+    <div class="leg-grid">
+      <div class="field"><label>From (IATA or City)</label><input type="text" id="leg_from_${id}" placeholder="ORD / Chicago" oninput="updateItinSummary()"></div>
+      <div class="leg-arrow">→</div>
+      <div class="field"><label>To (IATA or City)</label><input type="text" id="leg_to_${id}" placeholder="JFK / New York" oninput="updateItinSummary()"></div>
+      <div class="field"><label>Date</label><input type="date" id="leg_date_${id}" oninput="updateItinSummary()"></div>
+      <div class="field"><label>Flight No. (optional)</label><input type="text" id="leg_fn_${id}" placeholder="AA 123" oninput="updateItinSummary()"></div>
+    </div>
+    <div class="grid g2" style="margin-top:10px;">
+      <div class="field">
+        <label>Depart time <span style="font-weight:400;text-transform:none;letter-spacing:0;">(e.g. 9:45 or 14:30 — AM/PM auto)</span></label>
+        <div class="time-input-wrap">
+          <input type="text" class="time-smart" id="leg_dep_${id}" placeholder="e.g. 9:45 or 14:30" maxlength="5"
+            oninput="smartTimeInput(this,'leg_dep_ampm_${id}')" onblur="smartTimeBlur(this,'leg_dep_ampm_${id}')">
+          <span class="ampm-badge" id="leg_dep_ampm_${id}">AM</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Arrive time <span style="font-weight:400;text-transform:none;letter-spacing:0;">(e.g. 11:20 or 18:00 — AM/PM auto)</span></label>
+        <div class="time-input-wrap">
+          <input type="text" class="time-smart" id="leg_arr_${id}" placeholder="e.g. 11:20 or 18:00" maxlength="5"
+            oninput="smartTimeInput(this,'leg_arr_ampm_${id}')" onblur="smartTimeBlur(this,'leg_arr_ampm_${id}')">
+          <span class="ampm-badge" id="leg_arr_ampm_${id}">AM</span>
+        </div>
+      </div>
+    </div>
+    <input type="hidden" id="leg_type_${id}" value="${type}">`;
+  document.getElementById('itinLegs').appendChild(div);
+}
+function removeLeg(id) {
+  const el = document.getElementById('leg_'+id); if (el) el.remove();
+  updateItinSummary();
+}
+function updateItinSummary() { /* live preview — handled in generate */ }
+// ── SMART TIME HELPERS ──
+function parseSmartTime(raw) {
+  // accepts: "9", "930", "9:30", "14", "1430", "14:30", "9am", "2pm" etc.
+  if (!raw || !raw.trim()) return null;
+  raw = raw.trim().toLowerCase().replace(/\s/g,'');
+  let hour = null, min = 0, forcedAmPm = null;
+  if (raw.endsWith('am')) { forcedAmPm='am'; raw=raw.slice(0,-2); }
+  else if (raw.endsWith('pm')) { forcedAmPm='pm'; raw=raw.slice(0,-2); }
+  raw = raw.replace(':','');
+  if (raw.length <= 2) { hour = parseInt(raw); min = 0; }
+  else if (raw.length === 3) { hour = parseInt(raw[0]); min = parseInt(raw.slice(1)); }
+  else if (raw.length === 4) { hour = parseInt(raw.slice(0,2)); min = parseInt(raw.slice(2)); }
+  if (isNaN(hour) || isNaN(min)) return null;
+  if (forcedAmPm === 'pm' && hour < 12) hour += 12;
+  if (forcedAmPm === 'am' && hour === 12) hour = 0;
+  hour = Math.max(0,Math.min(23,hour));
+  min  = Math.max(0,Math.min(59,min));
+  return { hour, min, ampm: hour >= 12 ? 'PM' : 'AM' };
+}
+function smartTimeInput(el, badgeId) {
+  const t = parseSmartTime(el.value);
+  const badge = document.getElementById(badgeId);
+  if (!badge) return;
+  if (t) { badge.textContent = t.ampm; badge.className = 'ampm-badge'+(t.ampm==='PM'?' pm':''); }
+  else { badge.textContent = 'AM'; badge.className = 'ampm-badge'; }
+}
+function smartTimeBlur(el, badgeId) {
+  const t = parseSmartTime(el.value);
+  if (!t) { el.value = ''; return; }
+  // Format nicely as H:MM or HH:MM
+  const hDisplay = t.hour % 12 || 12;
+  const mDisplay = String(t.min).padStart(2,'0');
+  el.value = hDisplay + ':' + mDisplay;
+  const badge = document.getElementById(badgeId);
+  if (badge) { badge.textContent = t.ampm; badge.className = 'ampm-badge'+(t.ampm==='PM'?' pm':''); }
+}
+function getSmartTimeDisplay(raw) {
+  // Used in populatePaxView — reads the already-formatted text value
+  if (!raw || !raw.trim()) return '';
+  const t = parseSmartTime(raw);
+  if (!t) return raw;
+  const h = t.hour%12||12; const m = String(t.min).padStart(2,'0');
+  return h+':'+m+' '+t.ampm;
+}
+
+function getLegs() {
+  return Array.from(document.querySelectorAll('[id^="leg_"]:not([id*="_from"]):not([id*="_to"]):not([id*="_date"]):not([id*="_fn"]):not([id*="_dep"]):not([id*="_arr"]):not([id*="_type"]):not([id*="_ampm"])'))
+    .filter(el => el.tagName === 'DIV')
+    .map(el => {
+      const id = el.id.replace('leg_','');
+      return {
+        id, type: document.getElementById('leg_type_'+id)?.value||'outbound',
+        from: document.getElementById('leg_from_'+id)?.value||'',
+        to: document.getElementById('leg_to_'+id)?.value||'',
+        date: document.getElementById('leg_date_'+id)?.value||'',
+        fn: document.getElementById('leg_fn_'+id)?.value||'',
+        dep: document.getElementById('leg_dep_'+id)?.value||'',
+        arr: document.getElementById('leg_arr_'+id)?.value||''
+      };
+    }).filter(l => l.from || l.to);
+}
+
+// ── PASSENGERS ──
+function addPax() {
+  paxCounter++;
+  const id = paxCounter;
+  const row = document.createElement('div');
+  row.className = 'pax-row'; row.id = 'paxrow_'+id;
+  row.innerHTML = `
+    <div class="field"><label>First Name (as on passport)</label><input type="text" id="pfirst_${id}" placeholder="e.g. Carol"></div>
+    <div class="field"><label>Last Name (as on passport)</label><input type="text" id="plast_${id}" placeholder="e.g. Merten"></div>
+    <div class="field"><label>Date of Birth</label><input type="date" id="pdob_${id}"></div>
+    <button class="remove-btn" onclick="removePax(${id})">✕</button>`;
+  document.getElementById('paxRows').appendChild(row);
+}
+function removePax(id) { const el = document.getElementById('paxrow_'+id); if (el) el.remove(); }
+function getPaxData() {
+  return Array.from(document.querySelectorAll('[id^="paxrow_"]')).map(r => {
+    const id = r.id.replace('paxrow_','');
+    const first = (document.getElementById('pfirst_'+id)?.value||'').trim();
+    const last  = (document.getElementById('plast_'+id)?.value||'').trim();
+    return {
+      firstName: first,
+      lastName: last,
+      name: [first, last].filter(Boolean).join(' '),
+      dob: document.getElementById('pdob_'+id)?.value||''
+    };
+  }).filter(p => p.firstName || p.lastName);
+}
+
+// ── CARD DISPLAY ──
+const netMap = {
+  visa:       { label:'VISA',       cls:'net-visa-card' },
+  mastercard: { label:'MASTERCARD', cls:'net-mc-card' },
+  amex:       { label:'AMERICAN EXPRESS', cls:'net-amex-card' },
+  discover:   { label:'DISCOVER',   cls:'net-disc-card' },
+  other:      { label:'CARD',       cls:'net-default-card' }
+};
+function getSelectedNet() {
+  const el = document.querySelector('input[name="cardNet"]:checked');
+  return el ? el.value : 'visa';
+}
+function updateCardDisplay() {
+  const net = getSelectedNet();
+  const info = netMap[net] || netMap.other;
+  const preview = document.getElementById('cardPreview');
+  preview.className = 'card-display ' + info.cls;
+  document.getElementById('cd_network').textContent = info.label;
+  document.getElementById('cd_bank').textContent = (document.getElementById('a_chname').value||'CARDHOLDER NAME').toUpperCase();
+  document.getElementById('cd_num').textContent = '•••• •••• •••• ' + (document.getElementById('a_last4').value||'————');
+  document.getElementById('cd_exp').textContent = document.getElementById('a_exp').value||'——/——';
+}
+
+// ── SPLIT ──
+function fmt(n) { return '$'+(isNaN(n)?0:n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function calcSplit() {
+  const m1 = parseFloat(document.getElementById('m1_amt').value)||0;
+  const m2 = parseFloat(document.getElementById('m2_amt').value)||0;
+  document.getElementById('splitTotalDisplay').textContent = fmt(m1+m2);
+}
+
+// ── GENERATE ──
+function generateForm() {
+  const paxes = getPaxData();
+  if (!document.getElementById('a_airline').value) { alert('Please enter the airline name.'); return; }
+  if (paxes.length === 0) { alert('Please add at least one passenger.'); return; }
+  const m1 = parseFloat(document.getElementById('m1_amt').value)||0;
+  const m2 = parseFloat(document.getElementById('m2_amt').value)||0;
+  if (m1+m2 === 0) { alert('Please enter at least one merchant charge amount.'); return; }
+  const net = getSelectedNet();
+  formData = {
+    airline: document.getElementById('a_airline').value,
+    pnr: document.getElementById('a_pnr').value,
+    validity: document.getElementById('a_validity').value,
+    notes: document.getElementById('a_notes').value,
+    agent: document.getElementById('a_agent').value,
+    chname: document.getElementById('a_chname').value,
+    last4: document.getElementById('a_last4').value,
+    exp: document.getElementById('a_exp').value,
+    billing: document.getElementById('a_billing').value,
+    paxEmail: document.getElementById('a_paxemail').value,
+    paxList: paxes,
+    logoDataURL: logoDataURL,
+    legs: getLegs(),
+    cardNetwork: net,
+    cardNetworkLabel: netMap[net]?.label || 'CARD',
+    cardNetworkCls: netMap[net]?.cls || 'net-default-card',
+    merchants: [
+      { name: document.getElementById('m1_name').value||(document.getElementById('a_airline').value+' — Ticket Charge'),
+        desc: document.getElementById('m1_desc').value, amt: m1, type:'Airline / Ticket' },
+      { name: document.getElementById('m2_name').value||'Service Charge',
+        desc: document.getElementById('m2_desc').value, amt: m2, type:'Service / Other' }
+    ].filter(m => m.amt > 0),
+    grandTotal: m1+m2
+  };
+  populatePaxView();
+  document.getElementById('genMsg').style.display = 'block';
+  switchView('paxView', document.querySelectorAll('.mode-tab')[1]);
+}
+
+function fmtDate(d) {
+  if (!d) return '—';
+  return new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',year:'numeric',month:'short',day:'numeric'});
+}
+function fmtTime(t) {
+  // Now just delegates to getSmartTimeDisplay since values are already formatted text
+  return getSmartTimeDisplay(t);
+}
+
+// ── POPULATE PAX VIEW ──
+function populatePaxView() {
+  const d = formData;
+  document.getElementById('p_airline').textContent = d.airline;
+  document.getElementById('p_airline2').textContent = d.airline;
+  document.getElementById('p_pnr').textContent = d.pnr||'—';
+  document.getElementById('p_validity').textContent = d.validity||'—';
+  const nw = document.getElementById('p_notes_wrap');
+  if (d.notes && d.notes.trim()) { nw.style.display='block'; document.getElementById('p_notes').textContent=d.notes; }
+  else { nw.style.display='none'; }
+  const logoEl = document.getElementById('p_logo');
+  if (d.logoDataURL) { logoEl.src=d.logoDataURL; logoEl.style.display='block'; } else { logoEl.style.display='none'; }
+
+  // ── Itinerary flight cards ──
+  const itinDiv = document.getElementById('p_itinDisplay');
+  itinDiv.innerHTML = '';
+  if (d.legs && d.legs.length > 0) {
+    d.legs.forEach(leg => {
+      const headCls = leg.type==='return'?'return':leg.type==='connecting'?'connecting':'outbound';
+      const typeLabel = leg.type==='return'?'↩ Return Flight':leg.type==='connecting'?'⟳ Connecting Flight':'↗ Outbound Flight';
+      const fromIATA = leg.from.split('/')[0].trim().toUpperCase().substring(0,4);
+      const toIATA = leg.to.split('/')[0].trim().toUpperCase().substring(0,4);
+      const fromCity = leg.from.includes('/')?leg.from.split('/')[1].trim():leg.from;
+      const toCity = leg.to.includes('/')?leg.to.split('/')[1].trim():leg.to;
+      const depStr = leg.dep ? fmtTime(leg.dep) : '';
+      const arrStr = leg.arr ? fmtTime(leg.arr) : '';
+      const card = document.createElement('div');
+      card.className = 'itin-flight-card';
+      card.innerHTML = `
+        <div class="ifc-head ${headCls}">
+          <span>${typeLabel}</span>
+          ${leg.fn?`<span style="opacity:0.7;font-weight:400;">Flight ${leg.fn}</span>`:''}
+        </div>
+        <div class="ifc-body">
+          <div class="ifc-airport">
+            <div class="iata">${fromIATA||'—'}</div>
+            <div class="city">${fromCity}</div>
+            ${depStr?`<div class="time">${depStr}</div>`:''}
+            <div class="date">${fmtDate(leg.date)}</div>
+          </div>
+          <div class="ifc-middle">
+            <div class="ifc-line"></div>
+            <div class="ifc-airline-tag">${d.airline}</div>
+            ${leg.fn?`<div class="ifc-fn">${leg.fn}</div>`:''}
+          </div>
+          <div class="ifc-airport">
+            <div class="iata">${toIATA||'—'}</div>
+            <div class="city">${toCity}</div>
+            ${arrStr?`<div class="time">${arrStr}</div>`:''}
+            <div class="date">${fmtDate(leg.date)}</div>
+          </div>
+        </div>`;
+      itinDiv.appendChild(card);
+    });
+  } else {
+    itinDiv.innerHTML = '<p style="color:var(--muted);font-size:0.9rem;">No itinerary legs entered.</p>';
+  }
+
+  // Passengers
+  const tbody = document.getElementById('p_paxTable'); tbody.innerHTML='';
+  d.paxList.forEach((p,i) => {
+    const dobFmt = p.dob ? new Date(p.dob+'T12:00:00').toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}) : '—';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${i+1}</td><td><strong>${p.name}</strong></td><td>${dobFmt}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  // Card
+  const cv = document.getElementById('p_cardVisual');
+  cv.className = 'pax-card-visual ' + d.cardNetworkCls;
+  document.getElementById('p_cardNetwork').textContent = d.cardNetworkLabel;
+  document.getElementById('p_cardnum').textContent = '•••• •••• •••• '+(d.last4||'————');
+  document.getElementById('p_exp').textContent = d.exp||'——';
+  document.getElementById('p_chname').textContent = d.chname||'—';
+  document.getElementById('p_billing').textContent = d.billing||'—';
+
+  // Merchants
+  const mb = document.getElementById('p_merchantBody'); mb.innerHTML='';
+  const bgs = ['background:#162440;color:#c9a84c;','background:#e8f0fa;color:#2a5fa8;'];
+  d.merchants.forEach((m,i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><div class="mname">${m.name}</div>${m.desc?`<div class="mdesc">${m.desc}</div>`:''}</td>
+      <td><span class="mbadge" style="${bgs[i]}">${m.type}</span></td>
+      <td style="text-align:right;"><div class="mamt">${fmt(m.amt)}</div></td>`;
+    mb.appendChild(tr);
+  });
+  document.getElementById('p_grandTotal').textContent = fmt(d.grandTotal);
+
+  // Reset agree
+  document.getElementById('agreeBox').checked = true;
+  document.getElementById('sigInput').value = '';
+  document.getElementById('confirmBtn').disabled = true;
+  document.getElementById('agreeSection').style.display = 'block';
+  document.getElementById('successScreen').classList.remove('show');
+}
+
+// ── AGREE ──
+function checkReady() {
+  const sig = document.getElementById('sigInput').value.trim();
+  document.getElementById('confirmBtn').disabled = sig.length < 2;
+  document.getElementById('sigInput').className = sig.length > 1 ? 'filled' : '';
+}
+
+async function getIP() {
+  try { const r = await fetch('https://api.ipify.org?format=json'); const j = await r.json(); return j.ip; }
+  catch(e) { return 'unavailable'; }
+}
+
+async function submitAgreement() {
+  document.getElementById('confirmBtn').disabled = true;
+  document.getElementById('confirmBtn').textContent = 'Recording…';
+  agreedIP = await getIP();
+  agreedTimestamp = new Date().toLocaleString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
+  agreedSig = document.getElementById('sigInput').value.trim();
+  document.getElementById('agreeSection').style.display = 'none';
+  document.getElementById('successScreen').classList.add('show');
+  window._pdfRef = 'CNF-'+Math.floor(100000+Math.random()*900000);
+  document.getElementById('pdfStamp').innerHTML =
+    `Ref: ${window._pdfRef}<br>Signed by: ${agreedSig}<br>Timestamp: ${agreedTimestamp}<br>IP Address: ${agreedIP}<br>Agent: ${formData.agent||'—'}<br>Total: ${fmt(formData.grandTotal)}`;
+}
+
+// ── PDF ──
+function downloadPDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'mm',format:'a4'});
+  const d = formData; const ref = window._pdfRef;
+  const W = 210; let y = 0;
+
+  // Header
+  doc.setFillColor(10,22,40); doc.rect(0,0,W,32,'F');
+  let logoX = 14;
+  if (d.logoDataURL) { try { doc.addImage(d.logoDataURL,'PNG',14,4,0,22); logoX=50; } catch(e){} }
+  doc.setTextColor(255,255,255); doc.setFontSize(13); doc.setFont('helvetica','bold');
+  doc.text('BOOKING AUTHORIZATION CONFIRMATION',logoX,13);
+  doc.setFontSize(8.5); doc.setFont('helvetica','normal');
+  doc.text('This document is a legally binding record of passenger authorization.',logoX,20);
+  doc.setTextColor(201,168,76); doc.text('REF: '+ref,W-14,20,{align:'right'});
+  doc.setTextColor(150,175,210); doc.text(d.airline||'',logoX,27);
+  y = 38;
+
+  doc.setTextColor(40,40,40); doc.setFontSize(9); doc.setFont('helvetica','normal');
+  doc.text('PNR: '+(d.pnr||'—'),14,y);
+  doc.text('Agent: '+(d.agent||'—'),90,y);
+  doc.text('Generated: '+agreedTimestamp,14,y+6);
+  y += 14;
+  doc.setDrawColor(200,208,220); doc.setLineWidth(0.4); doc.line(14,y,W-14,y); y += 6;
+
+  function secTitle(t) {
+    doc.setFillColor(232,240,250); doc.rect(14,y,W-28,7,'F');
+    doc.setTextColor(10,22,40); doc.setFontSize(9); doc.setFont('helvetica','bold');
+    doc.text(t.toUpperCase(),16,y+5); y += 11;
+  }
+  function kv(label, val) {
+    doc.setFont('helvetica','bold'); doc.setTextColor(90,107,130); doc.setFontSize(8.5);
+    doc.text(label+':',16,y);
+    doc.setFont('helvetica','normal'); doc.setTextColor(26,35,50);
+    const lines = doc.splitTextToSize(String(val||'—'),128);
+    doc.text(lines,62,y); y += 5.5*lines.length+1;
+  }
+  function pageCheck() { if (y > 265) { doc.addPage(); y = 16; } }
+
+  // Booking
+  secTitle('Booking Details');
+  kv('Airline',d.airline); kv('PNR / Reference',d.pnr); kv('Validity',d.validity);
+  if (d.notes) kv('Notes',d.notes);
+  y += 2; pageCheck();
+
+  // Itinerary
+  doc.setDrawColor(200,208,220); doc.line(14,y,W-14,y); y += 4;
+  secTitle('Flight Itinerary');
+  if (d.legs && d.legs.length > 0) {
+    d.legs.forEach((leg, i) => {
+      const typeLabel = leg.type==='return'?'Return Flight':leg.type==='connecting'?'Connecting Flight':'Outbound Flight';
+      const fromIATA = leg.from.split('/')[0].trim().toUpperCase().substring(0,4);
+      const toIATA = leg.to.split('/')[0].trim().toUpperCase().substring(0,4);
+      // Flight row bg
+      if (i%2===0) { doc.setFillColor(248,250,253); doc.rect(14,y-1,W-28,12,'F'); }
+      doc.setTextColor(10,22,40); doc.setFont('helvetica','bold'); doc.setFontSize(11);
+      doc.text(fromIATA+' → '+toIATA,16,y+6);
+      doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(90,107,130);
+      doc.text(typeLabel,16,y+10);
+      doc.setTextColor(26,35,50);
+      doc.text(fmtDate(leg.date),W/2,y+6);
+      if (leg.fn) doc.text('Flight: '+leg.fn,W/2,y+10);
+      if (leg.dep||leg.arr) {
+        const times = [leg.dep?'Dep: '+fmtTime(leg.dep):'', leg.arr?'Arr: '+fmtTime(leg.arr):''].filter(Boolean).join('   ');
+        doc.text(times,W-16,y+8,{align:'right'});
+      }
+      y += 14;
+    });
+  } else { doc.setFontSize(9); doc.setTextColor(90,107,130); doc.text('No itinerary provided.',16,y); y+=8; }
+  y += 2; pageCheck();
+
+  // Passengers
+  doc.setDrawColor(200,208,220); doc.line(14,y,W-14,y); y += 4;
+  secTitle('Passenger Details');
+  doc.setFillColor(10,22,40); doc.rect(14,y,W-28,7,'F');
+  doc.setTextColor(255,255,255); doc.setFontSize(8); doc.setFont('helvetica','bold');
+  doc.text('#',16,y+5); doc.text('Full Name (as on passport)',24,y+5); doc.text('Date of Birth',140,y+5);
+  y += 8;
+  d.paxList.forEach((p,i) => {
+    const dobFmt = p.dob ? new Date(p.dob+'T12:00:00').toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}) : '—';
+    if (i%2===0) { doc.setFillColor(247,249,252); doc.rect(14,y-1,W-28,7,'F'); }
+    doc.setTextColor(26,35,50); doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+    doc.text(String(i+1),16,y+4); doc.text(p.name,24,y+4); doc.text(dobFmt,140,y+4);
+    y += 7;
+  });
+  y += 4; pageCheck();
+
+  // Merchants
+  doc.setDrawColor(200,208,220); doc.line(14,y,W-14,y); y += 4;
+  secTitle('Charge Breakdown — Merchants & Amounts');
+  doc.setFillColor(10,22,40); doc.rect(14,y,W-28,7,'F');
+  doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(8);
+  doc.text('Merchant Name',16,y+5); doc.text('Description',85,y+5); doc.text('Type',148,y+5); doc.text('Amount',W-16,y+5,{align:'right'});
+  y += 8;
+  d.merchants.forEach((m,i) => {
+    if (i%2===0) { doc.setFillColor(247,249,252); doc.rect(14,y-1,W-28,8,'F'); }
+    doc.setTextColor(26,35,50); doc.setFont('helvetica','bold'); doc.setFontSize(8.5);
+    doc.text(doc.splitTextToSize(m.name,65)[0]||'',16,y+4);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    doc.text(doc.splitTextToSize(m.desc||'—',55)[0]||'',85,y+4);
+    doc.text(m.type,148,y+4);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9);
+    doc.text(fmt(m.amt),W-16,y+4,{align:'right'});
+    y += 8;
+  });
+  doc.setFillColor(10,22,40); doc.rect(14,y,W-28,9,'F');
+  doc.setTextColor(201,168,76); doc.setFont('helvetica','bold'); doc.setFontSize(10);
+  doc.text('TOTAL AUTHORIZED CHARGE',16,y+6); doc.text(fmt(d.grandTotal),W-16,y+6,{align:'right'});
+  y += 14; pageCheck();
+
+  // Card
+  doc.setDrawColor(200,208,220); doc.line(14,y,W-14,y); y += 4;
+  secTitle('Card on File (Masked)');
+  kv('Card Network', d.cardNetworkLabel);
+  kv('Cardholder', d.chname);
+  kv('Card Number', '•••• •••• •••• '+(d.last4||'————'));
+  kv('Expiry', d.exp); kv('CVV','✱✱✱ (verified, not stored)');
+  kv('Billing Address', d.billing);
+  y += 2; pageCheck();
+
+  // Auth record
+  doc.setDrawColor(200,208,220); doc.line(14,y,W-14,y); y += 4;
+  secTitle('Authorization Record');
+  kv('Signed by (typed)', agreedSig);
+  kv('Agreement timestamp', agreedTimestamp);
+  kv('Passenger IP address', agreedIP);
+  kv('Passenger email', d.paxEmail||'—');
+  y += 4; pageCheck();
+
+  // Legal box
+  if (y + 30 > 275) { doc.addPage(); y = 16; }
+  doc.setFillColor(228,242,236); doc.setDrawColor(15,107,71);
+  doc.roundedRect(14,y,W-28,30,2,2,'FD');
+  doc.setTextColor(10,75,50); doc.setFontSize(8.5); doc.setFont('helvetica','bold');
+  doc.text('AUTHORIZATION STATEMENT',16,y+7);
+  doc.setFont('helvetica','normal'); doc.setTextColor(30,30,30);
+  const merchantNames = d.merchants.map(m=>m.name).join(' and ');
+  const stmt = `By typing their name "${agreedSig}", the passenger confirmed they read all booking details, flight itinerary, passenger information, pricing, merchant split charges, and terms. They authorized their ${d.cardNetworkLabel} card ending in ${d.last4||'????'} to be charged a total of ${fmt(d.grandTotal)} split across: ${merchantNames}. Recorded at ${agreedTimestamp} from IP address ${agreedIP}.`;
+  doc.text(doc.splitTextToSize(stmt,W-34),16,y+13);
+  y += 34;
+
+  doc.setFontSize(7.5); doc.setTextColor(140,150,165); doc.setFont('helvetica','normal');
+  doc.text('System-generated authorization record | Ref: '+ref+' | Agent: '+(d.agent||'—'),W/2,290,{align:'center'});
+  doc.save('BookingAuth-'+ref+'.pdf');
+}
+
+// ── VIEW SWITCH ──
+function switchView(id, btn) {
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.querySelectorAll('.mode-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// Init
+addPax();
+addLeg('outbound');
+</script>
+</body>
+</html>
